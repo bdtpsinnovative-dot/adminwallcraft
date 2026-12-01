@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
+import { notifyWallcraftVisitPlansChanged } from '@/lib/revalidateWallcraftServer';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -72,6 +73,7 @@ export async function POST(request: NextRequest) {
       .select()
       .single();
     if (error) throw error;
+    await notifyWallcraftVisitPlansChanged('admin-visit-plan-create');
     return NextResponse.json(data, { status: 201 });
   } catch (error: any) {
     console.error('[VisitPlans][POST] Error:', error);
@@ -108,6 +110,7 @@ export async function PATCH(request: NextRequest) {
     const { data, error } = await query.select().maybeSingle();
     if (error) throw error;
     if (!data) return NextResponse.json({ error: 'ไม่พบแผนงานนี้ หรือไม่มีสิทธิ์แก้ไข' }, { status: 404 });
+    await notifyWallcraftVisitPlansChanged('admin-visit-plan-update');
     return NextResponse.json(data);
   } catch (error: any) {
     console.error('[VisitPlans][PATCH] Error:', error);

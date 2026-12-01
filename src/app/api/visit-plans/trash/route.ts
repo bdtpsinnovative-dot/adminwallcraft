@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
+import { notifyWallcraftVisitPlansChanged } from '@/lib/revalidateWallcraftServer';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -48,6 +49,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'พบแผนงานไม่ครบทุกรายการ จึงไม่อัปเดตข้อมูลบนหน้าจอ' }, { status: 409 });
     }
 
+    await notifyWallcraftVisitPlansChanged('admin-visit-plan-trash-toggle');
     return NextResponse.json({ plans: data });
   } catch (error: any) {
     console.error('[VisitPlansTrash][PATCH] Error:', error);
@@ -75,6 +77,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'ลบถาวรได้เฉพาะแผนงานที่อยู่ในถังขยะครบทุกรายการ' }, { status: 409 });
     }
 
+    await notifyWallcraftVisitPlansChanged('admin-visit-plan-permanent-delete');
     return NextResponse.json({ deleted_ids: data.map(plan => plan.id) });
   } catch (error: any) {
     console.error('[VisitPlansTrash][DELETE] Error:', error);

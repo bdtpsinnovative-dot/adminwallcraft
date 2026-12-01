@@ -315,6 +315,14 @@ export default function ManageCompaniesPage() {
             แมพชื่อบริษัท
           </Link>
 
+          <Link 
+            href="/company-sheet-compare" 
+            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-2xl font-bold flex items-center gap-2 border border-emerald-200 transition-all active:scale-95 text-sm shadow-sm"
+          >
+            <FileUp size={18} />
+            เทียบชื่อกับชีท
+          </Link>
+
           {/* ✅ ปุ่มรายงานวิเคราะห์ (สี Amber) */}
           <Link 
             href="/project-reports" 

@@ -5,6 +5,7 @@ export interface RevalidateWallcraftOptions {
   productIds?: Array<string | number>;
   collection?: string | null;
   collections?: string[];
+  visitPlansOnly?: boolean;
   reason?: string;
 }
 

@@ -67,6 +67,7 @@ export async function POST(request: Request) {
             productIds: payload.productIds,
             collection: payload.collection,
             collections: payload.collections,
+            visitPlansOnly: payload.visitPlansOnly === true,
             reason: payload.reason || 'admin-product-update',
           }),
           cache: 'no-store',
