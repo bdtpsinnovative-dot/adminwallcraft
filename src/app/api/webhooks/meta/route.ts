@@ -26,21 +26,24 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    if (body.object !== 'page') {
-      return new Response('Not a page event', { status: 404 });
+    const platform: 'facebook' | 'instagram' | null =
+      body.object === 'page' ? 'facebook' : body.object === 'instagram' ? 'instagram' : null;
+    if (!platform) {
+      return new Response('Not a supported Meta event', { status: 404 });
     }
 
+    const defaultCustomerName = platform === 'instagram' ? 'ลูกค้า Instagram' : 'ลูกค้า Facebook';
     const supabase = createClient(SINGAPORE_SUPABASE_URL, SINGAPORE_SUPABASE_ANON_KEY);
 
     for (const entry of body.entry || []) {
-      const pageId = String(entry.id);
+      const entryId = String(entry.id);
 
       // Find channel
       const { data: channel } = await supabase
         .from('chat_channels')
         .select('*')
-        .eq('platform', 'facebook')
-        .eq('channel_id', pageId)
+        .eq('platform', platform)
+        .eq('channel_id', entryId)
         .maybeSingle();
 
       const brandSlug = channel?.brand_slug || 'wallcraft';
@@ -48,9 +51,9 @@ export async function POST(request: NextRequest) {
 
       for (const messagingItem of entry.messaging || []) {
         const senderId = messagingItem.sender?.id;
-        if (!senderId || String(senderId) === pageId) continue;
+        if (!senderId || String(senderId) === entryId) continue;
 
-        // Skip echo messages sent by the page itself
+        // Skip echo messages sent by the page/account itself
         if (messagingItem.message?.is_echo) continue;
 
         const attachments = messagingItem.message?.attachments || [];
@@ -70,40 +73,48 @@ export async function POST(request: NextRequest) {
         }
 
         // Fetch user profile from Graph API if token available
-        let customerName = 'ลูกค้า Facebook';
+        let customerName = defaultCustomerName;
         let customerAvatar: string | null = null;
 
         if (pageToken) {
-          // Method 1: Query page conversation endpoint (works reliably without Advanced Access / App Review!)
+          // Method 1: Query conversation endpoint (works reliably without Advanced Access / App Review!)
           try {
-            const convRes = await fetch(
-              `https://graph.facebook.com/v21.0/${pageId}/conversations?user_id=${senderId}&fields=senders&access_token=${pageToken}`,
-              { signal: AbortSignal.timeout(3500) }
-            );
+            const convUrl =
+              platform === 'instagram'
+                ? `https://graph.facebook.com/v21.0/${entryId}/conversations?platform=instagram&user_id=${senderId}&fields=senders&access_token=${pageToken}`
+                : `https://graph.facebook.com/v21.0/${entryId}/conversations?user_id=${senderId}&fields=senders&access_token=${pageToken}`;
+            const convRes = await fetch(convUrl, { signal: AbortSignal.timeout(3500) });
             if (convRes.ok) {
               const convData = await convRes.json();
               const senderObj = convData.data?.[0]?.senders?.data?.find(
                 (s: any) => String(s.id) === String(senderId)
               );
-              if (senderObj?.name && senderObj.name.trim()) {
-                customerName = senderObj.name.trim();
+              const resolvedName = senderObj?.name?.trim() || (senderObj?.username ? `@${senderObj.username}` : '');
+              if (resolvedName) {
+                customerName = resolvedName;
               }
             }
           } catch (cErr) {
-            console.warn('Could not fetch name via page conversation:', cErr);
+            console.warn('Could not fetch name via conversation:', cErr);
           }
 
           // Method 2: Direct profile lookup fallback (works if user is tester/admin or has advanced access)
-          if (customerName === 'ลูกค้า Facebook' || !customerAvatar) {
+          if (customerName === defaultCustomerName || !customerAvatar) {
             try {
+              const profileFields = platform === 'instagram' ? 'name,username,profile_pic' : 'first_name,last_name,profile_pic';
               const profileRes = await fetch(
-                `https://graph.facebook.com/v21.0/${senderId}?fields=first_name,last_name,profile_pic&access_token=${pageToken}`,
+                `https://graph.facebook.com/v21.0/${senderId}?fields=${profileFields}&access_token=${pageToken}`,
                 { signal: AbortSignal.timeout(2500) }
               );
               if (profileRes.ok) {
                 const profileData = await profileRes.json();
-                if ((profileData.first_name || profileData.last_name) && customerName === 'ลูกค้า Facebook') {
-                  customerName = `${profileData.first_name || ''} ${profileData.last_name || ''}`.trim();
+                if (customerName === defaultCustomerName) {
+                  if (platform === 'instagram') {
+                    const igName = profileData.name?.trim() || (profileData.username ? `@${profileData.username}` : '');
+                    if (igName) customerName = igName;
+                  } else if (profileData.first_name || profileData.last_name) {
+                    customerName = `${profileData.first_name || ''} ${profileData.last_name || ''}`.trim();
+                  }
                 }
                 if (profileData.profile_pic) {
                   customerAvatar = profileData.profile_pic;
@@ -120,16 +131,16 @@ export async function POST(request: NextRequest) {
         const { data: existingConv } = await supabase
           .from('chat_conversations')
           .select('id, unread_count, customer_name, customer_avatar')
-          .eq('platform', 'facebook')
+          .eq('platform', platform)
           .eq('platform_user_id', senderId)
           .maybeSingle();
 
         if (existingConv) {
           convId = existingConv.id;
           const updatedName =
-            customerName !== 'ลูกค้า Facebook'
+            customerName !== defaultCustomerName
               ? customerName
-              : (existingConv.customer_name || 'ลูกค้า Facebook');
+              : (existingConv.customer_name || defaultCustomerName);
 
           await supabase
             .from('chat_conversations')
@@ -147,7 +158,7 @@ export async function POST(request: NextRequest) {
           const { data: newConv } = await supabase
             .from('chat_conversations')
             .insert({
-              platform: 'facebook',
+              platform,
               platform_user_id: senderId,
               customer_name: customerName,
               customer_avatar: customerAvatar,
