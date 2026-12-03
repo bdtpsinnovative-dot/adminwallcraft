@@ -26,6 +26,14 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+    console.log('[MetaWebhook] incoming:', JSON.stringify({
+      object: body?.object,
+      entries: (body?.entry || []).map((e: any) => ({
+        id: e?.id,
+        messagingCount: e?.messaging?.length || 0,
+        changesFields: (e?.changes || []).map((c: any) => c?.field),
+      })),
+    }));
     const platform: 'facebook' | 'instagram' | null =
       body.object === 'page' ? 'facebook' : body.object === 'instagram' ? 'instagram' : null;
     if (!platform) {
@@ -38,18 +46,36 @@ export async function POST(request: NextRequest) {
     for (const entry of body.entry || []) {
       const entryId = String(entry.id);
 
-      // Find channel
-      const { data: channel } = await supabase
+      // Normalize both entry.messaging[] and entry.changes[] (Instagram Graph webhooks sometimes use changes[{field:'messages', value}])
+      const changeMessagingItems = (entry.changes || [])
+        .filter((c: any) => c?.field === 'messages' && c?.value)
+        .map((c: any) => c.value);
+      const messagingItems = [...(entry.messaging || []), ...changeMessagingItems];
+      if (messagingItems.length === 0) continue;
+
+      // Find channel (match entry.id or fallback to recipient.id if needed)
+      let { data: channel } = await supabase
         .from('chat_channels')
         .select('*')
         .eq('platform', platform)
         .eq('channel_id', entryId)
         .maybeSingle();
 
+      if (!channel && messagingItems[0]?.recipient?.id) {
+        const recipId = String(messagingItems[0].recipient.id);
+        const { data: recipChannel } = await supabase
+          .from('chat_channels')
+          .select('*')
+          .eq('platform', platform)
+          .eq('channel_id', recipId)
+          .maybeSingle();
+        channel = recipChannel;
+      }
+
       const brandSlug = channel?.brand_slug || 'wallcraft';
       const pageToken = channel?.channel_access_token;
 
-      for (const messagingItem of entry.messaging || []) {
+      for (const messagingItem of messagingItems) {
         const senderId = messagingItem.sender?.id;
         if (!senderId || String(senderId) === entryId) continue;
 
@@ -155,7 +181,7 @@ export async function POST(request: NextRequest) {
             })
             .eq('id', convId);
         } else {
-          const { data: newConv } = await supabase
+          const { data: newConv, error: insertConvErr } = await supabase
             .from('chat_conversations')
             .insert({
               platform,
@@ -171,6 +197,9 @@ export async function POST(request: NextRequest) {
             .select('id')
             .single();
 
+          if (insertConvErr) {
+            console.error('[MetaWebhook] insert conversation error:', insertConvErr);
+          }
           convId = newConv?.id || null;
         }
 
