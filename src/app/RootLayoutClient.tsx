@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Building2, Package,
   SearchCheck, ClipboardCheck, Sparkles, ImageIcon,
   Cloud, ImagePlus, UserPlus, HardDrive,
-  BookOpen, FileText, LogOut, Smartphone, Phone, PhoneCall, BarChart3
+  BookOpen, FileText, LogOut, Smartphone, Phone, PhoneCall, BarChart3, SlidersHorizontal
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { clearAdminTokenCookie, saveAdminTokenCookie } from '@/lib/admin-auth-cookie';
@@ -140,6 +140,7 @@ export default function RootLayoutClient({ children }: { children: React.ReactNo
       items: [
         { name: 'จัดการทีม & พนักงาน', path: '/add-team', icon: UserPlus, color: 'blue', adminOnly: true },
         { name: 'อัปเดตแอป & อุปกรณ์', path: '/app-updates', icon: Smartphone, color: 'blue', adminOnly: true },
+        { name: 'ควบคุมปุ่มในแอป', path: '/app-menu-control', icon: SlidersHorizontal, color: 'purple', adminOnly: true },
         { name: 'เพิ่มโปรเจค xlsx & csv', path: '/upload', icon: HardDrive, color: 'blue', adminOnly: true },
       ]
     }
