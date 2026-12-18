@@ -74,6 +74,7 @@ export default function EbookPage() {
       });
       if (!uploadRes.ok) { alert('อัปโหลดไป R2 ไม่สำเร็จ'); return; }
 
+      await fetch('/api/catalogs?revalidate=1').catch(() => {});
       setUploadResult(presignData);
       setFile(null);
       fetchCatalogs();

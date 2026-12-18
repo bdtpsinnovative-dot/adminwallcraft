@@ -6,6 +6,12 @@ export const runtime = 'nodejs';
 export async function GET(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get('slug')
   const url  = req.nextUrl.searchParams.get('url')
+  const v    = req.nextUrl.searchParams.get('v')
+
+  // ถ้ามี ?v= (versioned URL จาก /catalog/[slug]) ให้แคชได้เต็ม 1 ปีแบบ immutable
+  const cacheControl = v
+    ? 'public, max-age=31536000, s-maxage=31536000, immutable'
+    : 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400';
 
   // รับได้ทั้ง ?slug=xxx และ ?url=xxx
   const targetUrl = slug
@@ -37,7 +43,7 @@ export async function GET(req: NextRequest) {
         status: 304,
         headers: {
           'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400',
+          'Cache-Control': cacheControl,
           'ETag': res.headers.get('etag') || ifNoneMatch || '',
           'Last-Modified': res.headers.get('last-modified') || ifModifiedSince || '',
         },
@@ -56,8 +62,8 @@ export async function GET(req: NextRequest) {
     const headers: HeadersInit = {
       'Content-Type': 'application/pdf',
       'Access-Control-Allow-Origin': '*',
-      // แคชที่ Browser 1 ชม., แคชที่ CDN/Edge 1 วัน พร้อม auto-revalidate ผ่าน ETag
-      'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400',
+      // แคช 1 ปี (immutable) เมื่อมี ?v= หรือแคช 1 ชม./1 วัน สำหรับลิงก์ทั่วไป
+      'Cache-Control': cacheControl,
     };
     if (etag) headers['ETag'] = etag;
     if (lastModified) headers['Last-Modified'] = lastModified;
